@@ -13,6 +13,7 @@ from Backened.Model import FirstLayerDMW
 from Backened.RealtimeSearchEngine import RealtimeSearchEngine
 from Backened.Automation import Automation
 from Backened.SpeechToText import JarvisSpeechRecognition
+from Backened.ReminderSystem import add_reminder, start_reminder_monitor, stop_reminder_monitor # Add this line
 import asyncio
 from Backened.Chatbot import ChatBot
 from Backened.TextToSpeech import TextToSpeech
@@ -79,6 +80,7 @@ def InitialExecuton():
     ShowDefaultChatIfNochats()
     ChatLogIntegration()
     ShowChatOnGUI()
+    start_reminder_monitor(TextToSpeech)
 
 
 
@@ -95,6 +97,8 @@ except Exception as e:
     print(f"FATAL ERROR during STT setup: {e}")
     speech_recognizer = None
 
+# IN Main.py, REPLACE the ENTIRE MainExecution function with this one:
+
 def MainExecution():
     if not speech_recognizer:
         print("Speech recognizer is not available.")
@@ -108,6 +112,7 @@ def MainExecution():
     Query = speech_recognizer.recognize()
     if not Query:
         return
+        
     ShowtextToScreen(f"{Username} : {Query}")
     SetassistantStatus("thinking...")
     Decision = FirstLayerDMW(Query)
@@ -115,22 +120,15 @@ def MainExecution():
     print(f"Decision : {Decision}")
     print("")
 
-    # Image generation logic
+    # Define a more specific list for automation tasks handled by Automation.py
+    Automation_Functions = ["open", "close", "play", "system", "content", "google search", "youtube search"]
+
+    # --- Image Generation Logic ---
     image_tasks = [d for d in Decision if d.startswith("generate image")]
     if image_tasks:
         ImageGenerationQuery = image_tasks[0].replace("generate image", "").strip()
         ImageExecution = True
 
-    G = any([i for i in Decision if i.startswith("general")])
-    R = any([i for i in Decision if i.startswith("realtime")])
-    Mearged_query = " and ".join(
-        [" ".join(i.split()[1:]) for i in Decision if i.startswith("general") or i.startswith("realtime")]
-    )
-    for queries in Decision:
-        if not TaskExecution:
-            if any(queries.startswith(func) for func in Functions):
-                asyncio.run(Automation(list(Decision)))
-                TaskExecution = True
     if ImageExecution:
         with open(r"Frontend\Files\ImageGeneration.data", "w") as file:
             file.write(f"{ImageGenerationQuery},True")
@@ -141,39 +139,62 @@ def MainExecution():
             subprocesses.append(p1)
         except Exception as e:
             print(f"Error starting ImageGeneration.py: {e}")
+
+    # --- Automation Task Logic ---
+    automation_tasks = [d for d in Decision if any(d.startswith(func) for func in Automation_Functions)]
+    if automation_tasks:
+        asyncio.run(Automation(automation_tasks))
+        TaskExecution = True # Mark that an automation task was handled
+
+    # --- Core Logic Loop (Corrected) ---
+    G = any([i for i in Decision if i.startswith("general")])
+    R = any([i for i in Decision if i.startswith("realtime")])
+
+    # If it was ONLY an automation or image task, we can stop here.
+    if TaskExecution or ImageExecution and not (G or R):
+        # You might want a generic confirmation TTS here, e.g., TextToSpeech("Done.")
+        return
+
+    # Handle merged general/realtime queries
     if (G and R) or R:
         SetassistantStatus("Searching...")
+        Mearged_query = " and ".join(
+            [" ".join(i.split()[1:]) for i in Decision if i.startswith("general") or i.startswith("realtime")]
+        )
         Answer = RealtimeSearchEngine(QueryModifier(Mearged_query))
         ShowtextToScreen(f"{AssistantName} : {Answer}")
         SetassistantStatus("Answering...")
         TextToSpeech(Answer)
         return True
-    else:
-        for Queries in Decision:
-            if "general" in Queries:
-                SetassistantStatus("Thinking...")
-                QueryFinal = Queries.replace("general", "")
-                Answer = ChatBot(QueryModifier(QueryFinal))
-                ShowtextToScreen(f"{AssistantName} : {Answer}")
-                SetassistantStatus("Answering...")
-                TextToSpeech(Answer)
-                return True
-            elif "realtime" in Queries:
-                SetassistantStatus("Searching...")
-                QueryFinal = Queries.replace("realtime", "")
-                Answer = RealtimeSearchEngine(QueryModifier(QueryFinal))
-                ShowtextToScreen(f"{AssistantName} : {Answer}    ")
-                SetassistantStatus("Answering...")
-                TextToSpeech(Answer)
-                return True
-            elif "exit" in Queries:
-                QueryFinal = "Okay, Bye!"
-                Answer = ChatBot(QueryModifier(QueryFinal))
-                ShowtextToScreen(f"{AssistantName} : {Answer}")
-                SetassistantStatus("Answering...")
-                TextToSpeech(Answer)
-                SetassistantStatus("Answering...")
-                os._exit(1)
+
+    # Handle other specific commands that were NOT automation
+    for query_item in Decision:
+        if query_item.startswith("reminder"):
+            print("[DEBUG] ENTERING REMINDER BLOCK") # Added for debugging
+            SetassistantStatus("Setting Reminder...")
+            response = add_reminder(query_item)
+            ShowtextToScreen(f"{AssistantName} : {response}")
+            SetassistantStatus("Answering...")
+            TextToSpeech(response)
+            return True
+            
+        elif "general" in query_item and not R: # Handle general only if no realtime
+            SetassistantStatus("Thinking...")
+            QueryFinal = query_item.replace("general", "")
+            Answer = ChatBot(QueryModifier(QueryFinal))
+            ShowtextToScreen(f"{AssistantName} : {Answer}")
+            SetassistantStatus("Answering...")
+            TextToSpeech(Answer)
+            return True
+            
+        elif "exit" in query_item:
+            QueryFinal = "Okay, Bye!"
+            Answer = ChatBot(QueryModifier(QueryFinal))
+            ShowtextToScreen(f"{AssistantName} : {Answer}")
+            SetassistantStatus("Answering...")
+            TextToSpeech(Answer)
+            stop_reminder_monitor()
+            os._exit(1)
 
 
 def FirstThread():
