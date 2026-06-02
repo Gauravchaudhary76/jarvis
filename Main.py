@@ -84,14 +84,12 @@ def InitialExecuton():
 
 
 
+# In Main.py
+
 # --- Speech recognizer instance setup ---
 try:
     print("Initializing Speech Recognition Engine...")
     speech_recognizer = JarvisSpeechRecognition()
-    speech_recognizer.create_html_file()
-    speech_recognizer.start_server()
-    if not speech_recognizer.setup_driver():
-        raise RuntimeError("Failed to setup Selenium driver for speech recognition.")
     print("Speech Recognition Engine Ready.")
 except Exception as e:
     print(f"FATAL ERROR during STT setup: {e}")
