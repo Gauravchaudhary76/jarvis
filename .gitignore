@@ -60,6 +60,7 @@ coverage.xml
 # Environments
 .env
 .env.*
+!.env.example
 .venv/
 venv/
 ENV/
@@ -74,6 +75,7 @@ venv.bak/
 *.webp
 *.gif
 *.txt
+!requirements.txt
 *.json
 *.log
 
