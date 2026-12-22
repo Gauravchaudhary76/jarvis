@@ -5,6 +5,8 @@ from dotenv import dotenv_values
 from bs4 import BeautifulSoup
 from rich import print
 from groq import Groq
+import pywhatkit
+import json
 import webbrowser
 import subprocess
 import requests
@@ -224,6 +226,43 @@ def parse_natural_command(command):
 
     return command
 
+
+def SendWhatsappMessage(command):
+    """Looks up a contact and sends a WhatsApp message."""
+    try:
+        with open(r"Data/contacts.json", "r") as f:
+            contacts = json.load(f)
+    except FileNotFoundError:
+        print("[ERROR] contacts.json file not found. Please create it.")
+        return False
+    except json.JSONDecodeError:
+        print("[ERROR] contacts.json is not a valid JSON file.")
+        return False
+
+    # Command format: "whatsapp <recipient> <message>"
+    parts = command.split()
+    if len(parts) < 3:
+        print("[ERROR] Invalid WhatsApp command format.")
+        return False
+    
+    recipient_name = parts[1].lower()
+    message = " ".join(parts[2:])
+
+    if recipient_name in contacts:
+        phone_number = contacts[recipient_name]
+        print(f"Sending WhatsApp message to {recipient_name} ({phone_number})...")
+        try:
+            # This will open WhatsApp Web and send the message instantly
+            pywhatkit.sendwhatmsg_instantly(phone_number, message, wait_time=15, tab_close=True)
+            print("Message sent successfully.")
+            return True
+        except Exception as e:
+            print(f"[ERROR] Failed to send WhatsApp message: {e}")
+            return False
+    else:
+        print(f"[ERROR] Contact '{recipient_name}' not found in contacts.json.")
+        return False
+
 async def TranslateAndExecute(commands):
     funcs = []
     for original_command in commands:
@@ -232,6 +271,8 @@ async def TranslateAndExecute(commands):
 
         if command.startswith("open "):
             funcs.append(asyncio.to_thread(OpenApp, command.replace("open ", "")))
+        elif command.startswith("whatsapp "): 
+            funcs.append(asyncio.to_thread(SendWhatsappMessage, command))
         elif command.startswith("close "):
             funcs.append(asyncio.to_thread(CloseApp, command.replace("close ", "")))
         elif command.startswith("play "):
